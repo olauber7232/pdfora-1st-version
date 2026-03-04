@@ -1,13 +1,25 @@
 import { useFileStore, useSettingsStore } from "@/hooks/use-store";
-import { FileQuestion, Maximize, ZoomIn, ZoomOut, Save } from "lucide-react";
+import { 
+  FileQuestion, ZoomIn, ZoomOut, Save, Download, 
+  Type, Square, Circle, PenTool, Eraser, Move, 
+  ChevronLeft, ChevronRight, Layers, Trash2
+} from "lucide-react";
 import { Link } from "wouter";
-import { motion } from "framer-motion";
-import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useState, useRef, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+type Tool = 'select' | 'text' | 'rect' | 'circle' | 'draw' | 'erase';
 
 export default function Reader() {
   const { fileUrl, fileName, closeFile } = useFileStore();
   const { readingMode } = useSettingsStore();
   const [zoom, setZoom] = useState(100);
+  const [activeTool, setActiveTool] = useState<Tool>('select');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [isEditing, setIsEditing] = useState(false);
 
   if (!fileUrl) {
     return (
@@ -24,74 +36,171 @@ export default function Reader() {
           You haven't selected a PDF yet. Head back home to open a file.
         </p>
         <Link href="/">
-          <div className="px-8 py-4 rounded-xl font-semibold bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+          <Button size="lg" className="rounded-xl shadow-lg shadow-primary/25">
             Go to Home
-          </div>
+          </Button>
         </Link>
       </motion.div>
     );
   }
 
+  const tools = [
+    { id: 'select', icon: Move, label: 'Select' },
+    { id: 'draw', icon: PenTool, label: 'Draw' },
+    { id: 'text', icon: Type, label: 'Add Text' },
+    { id: 'rect', icon: Square, label: 'Rectangle' },
+    { id: 'circle', icon: Circle, label: 'Circle' },
+    { id: 'erase', icon: Eraser, label: 'Erase' },
+  ];
+
   return (
-    <div className="h-full w-full flex flex-col bg-muted/30">
+    <div className="h-full w-full flex flex-col bg-muted/30 overflow-hidden">
       {/* Reader Toolbar */}
-      <div className="h-14 border-b border-border bg-card/80 backdrop-blur-sm px-4 flex items-center justify-between shadow-sm z-10 flex-none">
-        <div className="truncate pr-4 flex-1">
-          <p className="text-sm font-semibold text-foreground truncate">{fileName}</p>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{readingMode} Mode</p>
+      <div className="h-14 border-b border-border bg-card/80 backdrop-blur-md px-4 flex items-center justify-between shadow-sm z-20 flex-none">
+        <div className="flex items-center gap-3 overflow-hidden mr-4">
+          <Link href="/">
+            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg shrink-0">
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+          </Link>
+          <div className="truncate">
+            <p className="text-sm font-semibold text-foreground truncate">{fileName}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-widest flex items-center gap-1">
+              <Layers className="w-2 h-2" /> Page {currentPage} of {totalPages || '?'}
+            </p>
+          </div>
         </div>
         
-        <div className="flex items-center gap-1 md:gap-2">
-          <button 
-            onClick={() => setZoom(z => Math.max(50, z - 10))}
-            className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="hidden sm:flex items-center bg-muted/50 rounded-lg p-1 mr-2">
+             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setZoom(z => Math.max(50, z - 10))}>
+               <ZoomOut className="w-4 h-4" />
+             </Button>
+             <span className="text-[10px] font-mono w-10 text-center font-bold">{zoom}%</span>
+             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setZoom(z => Math.min(300, z + 10))}>
+               <ZoomIn className="w-4 h-4" />
+             </Button>
+          </div>
+
+          <Button 
+            variant={isEditing ? "default" : "outline"} 
+            size="sm" 
+            className="h-8 gap-2 rounded-lg"
+            onClick={() => setIsEditing(!isEditing)}
           >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <span className="text-xs font-mono w-12 text-center text-muted-foreground">{zoom}%</span>
-          <button 
-            onClick={() => setZoom(z => Math.min(200, z + 10))}
-            className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <div className="w-px h-6 bg-border mx-1" />
-          <button 
-            className="p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors"
-            title="Save changes (Mock)"
-          >
-            <Save className="w-4 h-4" />
-          </button>
-          <button 
+            {isEditing ? <Save className="w-3.5 h-3.5" /> : <PenTool className="w-3.5 h-3.5" />}
+            <span className="hidden xs:inline">{isEditing ? "Save" : "Edit"}</span>
+          </Button>
+
+          <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg" title="Download">
+            <Download className="w-4 h-4" />
+          </Button>
+
+          <div className="w-px h-6 bg-border mx-1 hidden sm:block" />
+
+          <Button 
+            variant="destructive" 
+            size="sm" 
+            className="h-8 rounded-lg"
             onClick={closeFile}
-            className="ml-2 text-xs font-semibold px-3 py-1.5 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground rounded-lg transition-colors"
           >
             Close
-          </button>
+          </Button>
         </div>
       </div>
 
+      {/* Editor/Tools Floating Bar */}
+      <AnimatePresence>
+        {isEditing && (
+          <motion.div 
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 20 }}
+            className="absolute right-6 top-20 z-30 flex flex-col gap-2 p-2 bg-card/90 backdrop-blur-md border border-border shadow-2xl rounded-2xl"
+          >
+            {tools.map((tool) => (
+              <Tooltip key={tool.id}>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={activeTool === tool.id ? "primary" : "ghost"}
+                    size="icon"
+                    className={`h-10 w-10 rounded-xl transition-all ${activeTool === tool.id ? 'shadow-lg shadow-primary/20' : ''}`}
+                    onClick={() => setActiveTool(tool.id as Tool)}
+                  >
+                    <tool.icon className="w-5 h-5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="left">
+                  <p>{tool.label}</p>
+                </TooltipContent>
+              </Tooltip>
+            ))}
+            <div className="h-px bg-border mx-2 my-1" />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl text-destructive hover:bg-destructive/10">
+                  <Trash2 className="w-5 h-5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left"><p>Clear All</p></TooltipContent>
+            </Tooltip>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* PDF Viewer Area */}
-      <div className="flex-1 overflow-auto relative p-2 sm:p-4 md:p-8 flex justify-center custom-scrollbar">
-        {/* We use an object tag wrapped in a div for zoom scaling. 
-            Native PDF viewer handled by the browser. */}
+      <div className="flex-1 overflow-auto relative p-4 md:p-8 flex justify-center custom-scrollbar scroll-smooth">
         <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-5xl h-full rounded-xl overflow-hidden shadow-2xl shadow-black/10 border border-border/50 bg-white"
+          layout
+          className="w-full max-w-5xl h-full rounded-2xl overflow-hidden shadow-2xl shadow-black/10 border border-border/50 bg-white dark:bg-zinc-900 relative"
           style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
         >
+          {/* Mock Editing Layer (Only shown when editing) */}
+          {isEditing && (
+            <div className="absolute inset-0 z-10 cursor-crosshair bg-primary/5 pointer-events-auto">
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-primary/40 font-display font-bold text-4xl rotate-12 pointer-events-none select-none">
+                EDITING MODE ACTIVE
+              </div>
+            </div>
+          )}
+
           <object
             data={`${fileUrl}#view=FitH&toolbar=0&navpanes=0`}
             type="application/pdf"
-            className="w-full h-full"
+            className={`w-full h-full transition-opacity duration-300 ${isEditing ? 'opacity-50' : 'opacity-100'}`}
           >
-            <p className="p-8 text-center text-muted-foreground">
-              Your browser does not support PDFs. 
-              <a href={fileUrl} className="text-primary underline ml-1">Download the PDF</a>.
-            </p>
+            <div className="p-12 text-center">
+              <p className="text-muted-foreground mb-4">Your browser does not support PDFs.</p>
+              <Button asChild>
+                <a href={fileUrl} download={fileName}>Download Original</a>
+              </Button>
+            </div>
           </object>
         </motion.div>
+      </div>
+
+      {/* Page Navigation Floating Bar */}
+      <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20 flex items-center gap-4 px-4 py-2 bg-card/80 backdrop-blur-md border border-border shadow-xl rounded-full">
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="h-8 w-8 rounded-full"
+          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+          disabled={currentPage <= 1}
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </Button>
+        <div className="text-xs font-bold font-mono px-2">
+          {currentPage} / {totalPages || '?'}
+        </div>
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="h-8 w-8 rounded-full"
+          onClick={() => setCurrentPage(p => p + 1)}
+        >
+          <ChevronRight className="w-5 h-5" />
+        </Button>
       </div>
     </div>
   );

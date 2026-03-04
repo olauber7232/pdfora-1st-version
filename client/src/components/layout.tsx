@@ -39,9 +39,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {/* Top Header / App Bar */}
       <header className="flex-none h-16 flex items-center px-6 border-b border-border/40 bg-background/80 backdrop-blur-md z-10">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
-            <BookOpen className="w-4 h-4 text-white" />
-          </div>
+          <img 
+            src="/logo.jpg" 
+            alt="PDFora Logo" 
+            className="w-8 h-8 object-contain rounded-lg shadow-md"
+          />
           <h1 className="font-display font-bold text-xl tracking-tight text-foreground">
             PDFora
           </h1>
