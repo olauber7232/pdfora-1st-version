@@ -2,24 +2,33 @@ import { useFileStore, useSettingsStore } from "@/hooks/use-store";
 import { 
   FileQuestion, ZoomIn, ZoomOut, Save, Download, 
   Type, Square, Circle, PenTool, Eraser, Move, 
-  ChevronLeft, ChevronRight, Layers, Trash2
+  ChevronLeft, ChevronRight, Layers, Trash2, Loader2
 } from "lucide-react";
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { useState, useRef, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Document, Page, pdfjs } from 'react-pdf';
+
+// Set worker for react-pdf
+pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.js`;
 
 type Tool = 'select' | 'text' | 'rect' | 'circle' | 'draw' | 'erase';
 
 export default function Reader() {
-  const { fileUrl, fileName, closeFile } = useFileStore();
+  const { fileUrl, fileName, file, closeFile } = useFileStore();
   const { readingMode } = useSettingsStore();
   const [zoom, setZoom] = useState(100);
   const [activeTool, setActiveTool] = useState<Tool>('select');
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [numPages, setNumPages] = useState<number | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+
+  function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
+    setNumPages(numPages);
+    setCurrentPage(1);
+  }
 
   if (!fileUrl) {
     return (
@@ -66,7 +75,7 @@ export default function Reader() {
           <div className="truncate">
             <p className="text-sm font-semibold text-foreground truncate">{fileName}</p>
             <p className="text-[10px] text-muted-foreground uppercase tracking-widest flex items-center gap-1">
-              <Layers className="w-2 h-2" /> Page {currentPage} of {totalPages || '?'}
+              <Layers className="w-2 h-2" /> Page {currentPage} of {numPages || '?'}
             </p>
           </div>
         </div>
@@ -152,8 +161,7 @@ export default function Reader() {
       <div className="flex-1 overflow-auto relative p-4 md:p-8 flex justify-center custom-scrollbar scroll-smooth">
         <motion.div 
           layout
-          className="w-full max-w-5xl h-full rounded-2xl overflow-hidden shadow-2xl shadow-black/10 border border-border/50 bg-white dark:bg-zinc-900 relative"
-          style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
+          className="w-fit h-fit rounded-2xl overflow-hidden shadow-2xl shadow-black/10 border border-border/50 bg-white dark:bg-zinc-900 relative"
         >
           {/* Mock Editing Layer (Only shown when editing) */}
           {isEditing && (
@@ -164,18 +172,30 @@ export default function Reader() {
             </div>
           )}
 
-          <object
-            data={`${fileUrl}#view=FitH&toolbar=0&navpanes=0`}
-            type="application/pdf"
-            className={`w-full h-full transition-opacity duration-300 ${isEditing ? 'opacity-50' : 'opacity-100'}`}
+          <Document
+            file={file}
+            onLoadSuccess={onDocumentLoadSuccess}
+            loading={
+              <div className="p-20 flex flex-col items-center gap-4">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                <p className="text-sm font-medium text-muted-foreground">Loading PDF...</p>
+              </div>
+            }
+            error={
+              <div className="p-20 text-center">
+                <p className="text-destructive font-medium">Failed to load PDF.</p>
+                <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>Retry</Button>
+              </div>
+            }
           >
-            <div className="p-12 text-center">
-              <p className="text-muted-foreground mb-4">Your browser does not support PDFs.</p>
-              <Button asChild>
-                <a href={fileUrl} download={fileName}>Download Original</a>
-              </Button>
-            </div>
-          </object>
+            <Page 
+              pageNumber={currentPage} 
+              scale={zoom / 100} 
+              renderTextLayer={false}
+              renderAnnotationLayer={false}
+              className="shadow-xl"
+            />
+          </Document>
         </motion.div>
       </div>
 
@@ -191,13 +211,14 @@ export default function Reader() {
           <ChevronLeft className="w-5 h-5" />
         </Button>
         <div className="text-xs font-bold font-mono px-2">
-          {currentPage} / {totalPages || '?'}
+          {currentPage} / {numPages || '?'}
         </div>
         <Button 
           variant="ghost" 
           size="icon" 
           className="h-8 w-8 rounded-full"
-          onClick={() => setCurrentPage(p => p + 1)}
+          onClick={() => setCurrentPage(p => Math.min(numPages || p, p + 1))}
+          disabled={numPages ? currentPage >= numPages : false}
         >
           <ChevronRight className="w-5 h-5" />
         </Button>

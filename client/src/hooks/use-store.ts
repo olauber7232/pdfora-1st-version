@@ -6,6 +6,7 @@ import { persist } from 'zustand/middleware';
 // and we want to keep it a pure, lightweight frontend.
 interface FileState {
   currentFile: File | null;
+  file: File | null;
   fileUrl: string | null;
   fileName: string | null;
   openFile: (file: File) => void;
@@ -14,6 +15,7 @@ interface FileState {
 
 export const useFileStore = create<FileState>((set, get) => ({
   currentFile: null,
+  file: null,
   fileUrl: null,
   fileName: null,
   openFile: (file: File) => {
@@ -26,6 +28,7 @@ export const useFileStore = create<FileState>((set, get) => ({
     const newUrl = URL.createObjectURL(file);
     set({
       currentFile: file,
+      file: file,
       fileUrl: newUrl,
       fileName: file.name,
     });
